@@ -28,7 +28,11 @@ export function priceSafety({ token, feed, chain, nowS }) {
     }
     if (token.nav_price != null) {
       const d = rel(token.nav_price, feed.answer);
-      add('api_vs_chain_nav', d > DEVIATION ? 'warn' : 'ok', `API nav_price ${token.nav_price} vs onchain ${round(feed.answer)} (${(d * 100).toFixed(3)}% apart).`, { apiNav: token.nav_price, chainNav: round(feed.answer) });
+      const apiAt = token.nav_price_updated_at ? Date.parse(token.nav_price_updated_at) / 1000 : null;
+      const sameRound = apiAt != null && Math.abs(apiAt - feed.updatedAt) < 2;
+      // Different values for the same onchain round = real inconsistency; an older API round = cache lag.
+      const status = d <= DEVIATION ? 'ok' : sameRound ? 'warn' : 'note';
+      add('api_vs_chain_nav', status, `API nav_price ${token.nav_price} vs onchain ${round(feed.answer)} (${(d * 100).toFixed(3)}% apart${status === 'note' ? ', API still on an older round' : ''}).`, { apiNav: token.nav_price, chainNav: round(feed.answer) });
     } else {
       add('api_vs_chain_nav', 'warn', `API returns no nav_price, but the onchain feed reads ${round(feed.answer)}.`, { chainNav: round(feed.answer) });
     }
@@ -52,7 +56,8 @@ export function priceSafety({ token, feed, chain, nowS }) {
     }
     if (chain.totalSupply != null && token.total_supply != null) {
       const d = rel(token.total_supply, chain.totalSupply);
-      add('supply', d > 1e-6 ? 'warn' : 'ok', `API total_supply ${token.total_supply} vs onchain ${chain.totalSupply}.`);
+      // The API caches supply; right after AP mints/burns it lags the chain. Onchain is the truth.
+      add('supply', d > 1e-6 ? 'note' : 'ok', `API total_supply ${token.total_supply} vs onchain ${chain.totalSupply}${d > 1e-6 ? ' (API lagging; onchain value used)' : ''}.`);
     }
   }
 

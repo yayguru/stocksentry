@@ -44,7 +44,7 @@ export function renderBrief(f) {
   lines.push(`Supply covered by NAV feeds: ${usd(f.navCoveredUsd)}.`);
   lines.push(`Price safety now: ${Object.entries(f.levels).map(([k, v]) => `${v} ${k}`).join(', ') || 'no verdicts yet'}.`);
   if (f.newListings.length) lines.push(`First minted in the last 7 days: ${f.newListings.slice(0, 8).map((n) => n.symbol).join(', ')}${f.newListings.length > 8 ? ` and ${f.newListings.length - 8} more` : ''}.`);
-  for (const x of f.preListing || []) lines.push(`Pre-listing radar: ${x.symbol || x.address} (${x.name || 'unnamed'}) already has a B20 contract and a live Chainlink feed reading ${x.feedAnswer}, with ${x.rawSupply === '0' ? 'zero supply' : `raw supply ${x.rawSupply}`} and no entry in the public API yet.`);
+  for (const x of f.preListing || []) lines.push(`Pre-listing radar: ${x.symbol || x.address} (${x.name || 'unnamed'}) already has a B20 contract and a live Chainlink feed reading ${x.feedAnswer == null ? 'n/a' : Math.round(x.feedAnswer * 100) / 100}, with ${x.rawSupply === '0' ? 'zero supply' : `raw supply ${x.rawSupply}`} and no entry in the public API yet.`);
   lines.push(`AP flows, last ${f.flowWindowH}h (tracked tokens): ${f.mintTx} mint and ${f.burnTx} burn transfers.`);
   if (f.topCreations.length) lines.push(`Largest net creations: ${f.topCreations.map(flowLine).join('; ')}.`);
   if (f.topRedemptions.length) lines.push(`Largest net redemptions: ${f.topRedemptions.map(flowLine).join('; ')}.`);
@@ -68,14 +68,16 @@ export async function proseBrief(ai, deterministic) {
   try {
     const r = await ai.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {
       messages: [
-        { role: 'system', content: 'You rewrite market-data notes into a crisp 4-6 sentence research brief for crypto-native readers. Use ONLY facts and numbers present in the notes. Do not add numbers, prices, predictions or advice. Keep tickers exactly as written. End with: Research only, not investment advice.' },
+        { role: 'system', content: 'You rewrite market-data notes into a crisp 4-6 sentence research brief for crypto-native readers. Use ONLY facts present in the notes. Copy every number character-for-character exactly as written in the notes: never round, abbreviate (no k or million suffixes), convert, sum, or compute percentages. Do not add dates, prices, predictions or advice. Keep tickers exactly as written. End with: Research only, not investment advice.' },
         { role: 'user', content: deterministic },
       ],
       max_tokens: 400,
     });
     const text = (r?.response || '').trim();
     if (text && grounded(text, deterministic)) return { text, mode: 'llm-grounded' };
-    return { text: deterministic, mode: 'deterministic (llm output rejected: ungrounded number)' };
+    const allowed = new Set(numbersIn(deterministic));
+    const bad = [...new Set(numbersIn(text).filter((n) => !allowed.has(n)))].slice(0, 8);
+    return { text: deterministic, mode: 'llm-rejected', rejectedNumbers: bad, rejectedText: text.slice(0, 1500) };
   } catch (e) {
     return { text: deterministic, mode: 'deterministic (llm unavailable)' };
   }

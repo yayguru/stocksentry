@@ -67,7 +67,7 @@ export default {
     try {
       if (request.method === 'OPTIONS') return new Response(null, { headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, mcp-session-id, mcp-protocol-version', 'access-control-allow-methods': 'GET, POST, OPTIONS' } });
       if (p === '/' && request.method === 'GET') return new Response(renderPage(await context(store), url.origin), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
-      if (p === '/api/health') { const r = await store.get('lastRun'); return json({ ok: true, lastRun: r, market: marketState(Math.floor(Date.now() / 1000)) }); }
+      if (p === '/api/health') { const r = await store.get('lastRun'); return json({ ok: true, lastRun: r, lastCron: await store.get('lastCron'), market: marketState(Math.floor(Date.now() / 1000)) }); }
       if (p === '/api/tokens') {
         const { tokens, verdicts } = await context(store);
         const q = (url.searchParams.get('q') || '').toLowerCase();
@@ -92,7 +92,7 @@ export default {
       if (p === '/api/run' && request.method === 'POST') {
         const last = await store.get('lastRun');
         if (last && Date.now() - Date.parse(last.at) < 60_000) return json({ skipped: 'ran less than 60s ago', lastRun: last });
-        const r = await runCycle({ store, ai: env.AI, notify: (ev) => notifySubscribers(store, ev) });
+        const r = await runCycle({ store, ai: env.AI, notify: (ev) => notifySubscribers(store, ev), forceProse: url.searchParams.get('prose') === '1' });
         return json(r);
       }
       if (p === '/mcp') {
@@ -108,7 +108,7 @@ export default {
           },
           ap_flows: ({ symbol }) => ({ windowHours: 24, flows: symbol ? c.flows.filter((f) => f.symbol.toLowerCase() === String(symbol).toLowerCase() || f.symbol.toLowerCase() === String(symbol).toLowerCase() + 'c') : c.flows }),
           recent_events: ({ hours = 24, type }) => store.events({ since: new Date(Date.now() - hours * 3600e3).toISOString(), type }).then((events) => ({ events })),
-          daily_brief: () => ({ text: c.brief?.text, mode: c.brief?.mode, facts: c.brief?.facts }),
+          daily_brief: () => ({ text: c.brief?.text, facts: c.brief?.facts, llmProse: c.brief?.prose ? { mode: c.brief.prose.mode, at: c.brief.prose.at, text: c.brief.prose.mode === 'llm-grounded' ? c.brief.prose.text : null } : null }),
           ask: ({ question }) => answer(String(question), c),
         };
         const out = Array.isArray(body) ? (await Promise.all(body.map((m) => handleMcp(m, tools)))).filter(Boolean) : await handleMcp(body, tools);
@@ -123,6 +123,8 @@ export default {
   },
   async scheduled(event, env, ctx) {
     const store = new Store(env.DB);
-    ctx.waitUntil(runCycle({ store, ai: env.AI, notify: (ev) => notifySubscribers(store, ev) }));
+    ctx.waitUntil(runCycle({ store, ai: env.AI, notify: (ev) => notifySubscribers(store, ev) })
+      .then(() => store.put('lastCron', { at: new Date().toISOString(), ok: true }))
+      .catch((e) => store.put('lastCron', { at: new Date().toISOString(), ok: false, error: String(e && e.stack || e).slice(0, 500) })));
   },
 };

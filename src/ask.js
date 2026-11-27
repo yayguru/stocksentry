@@ -34,7 +34,7 @@ export function answer(q, ctx) {
     if (!tok) return { intent: it, text: 'Name a ticker, e.g. "Is NVDAc safe to price right now?"' };
     const v = ctx.verdicts.find((x) => x.address.toLowerCase() === tok.contract_address.toLowerCase());
     if (!v) return { intent: it, token: tok.symbol, text: `${tok.symbol} has no supply on Base yet, so there is nothing to price.` };
-    const bad = v.checks.filter((c) => c.status !== 'ok');
+    const bad = v.checks.filter((c) => c.status === 'warn' || c.status === 'fail');
     return { intent: it, token: tok.symbol, verdict: v, text: `${v.symbol}: ${v.level}${v.price != null ? ` at ${v.price} (feed updated ${v.priceUpdatedAt})` : ''}. ${bad.length ? bad.map((c) => c.detail).join(' ') : 'All checks passed: heartbeat, API vs chain NAV, multiplier, pauses, supply.'}` };
   }
   if (it === 'flows') {

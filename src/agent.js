@@ -22,7 +22,7 @@ async function head(fetchImpl) {
 }
 
 // One autonomous cycle: observe -> verify -> diff -> log scan -> brief -> alert.
-export async function runCycle({ store, ai = null, fetchImpl = fetch, nowS = Math.floor(Date.now() / 1000), notify = null }) {
+export async function runCycle({ store, ai = null, fetchImpl = fetch, nowS = Math.floor(Date.now() / 1000), notify = null, forceProse = false }) {
   const t0 = Date.now();
   const [tokens, feeds, h] = await Promise.all([fetchAllTokens(fetchImpl), fetchNavFeeds(fetchImpl), head(fetchImpl)]);
   const feedTokens = new Set(feeds.map((f) => f.contract_address.toLowerCase()));
@@ -100,11 +100,10 @@ export async function runCycle({ store, ai = null, fetchImpl = fetch, nowS = Mat
   const facts = buildFacts({ tokens, verdicts, flows, events: recent, nowS, preListing });
   const det = renderBrief(facts);
   const lastBrief = await store.get('brief', null);
-  let brief = lastBrief;
-  // Re-write prose at most hourly to save AI calls; deterministic text is always fresh.
-  if (!lastBrief || nowS - (lastBrief.ts || 0) > 3600 || !ai) brief = { ts: nowS, ...(await proseBrief(ai, det)) };
-  brief.deterministic = det;
-  brief.facts = facts;
+  // Deterministic text is rebuilt every cycle. LLM prose is refreshed at most hourly and kept with its own timestamp.
+  let prose = lastBrief?.prose || null;
+  if (ai && (forceProse || !prose || nowS - (prose.ts || 0) > 3600)) prose = { ts: nowS, at: new Date(nowS * 1000).toISOString().replace('.000', ''), ...(await proseBrief(ai, det)), source: det };
+  const brief = { ts: nowS, text: det, mode: 'deterministic', facts, prose };
   await store.put('brief', brief);
   await store.put('flows24h', flows);
   if (nowS % 86400 < 600) await store.prune(nowS);
