@@ -1,0 +1,15 @@
+name = "stocksentry"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "stocksentry"
+database_id = "2c6399ba-0926-4437-bad7-596e1b8634e2"
+
+[ai]
+binding = "AI"

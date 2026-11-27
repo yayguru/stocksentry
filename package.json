@@ -1,0 +1,19 @@
+{
+  "name": "stocksentry",
+  "version": "0.1.0",
+  "description": "Price-safety and research agent for Coinbase tokenized stocks on Base",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test 'test/*.test.mjs'",
+    "live": "node scripts/live-check.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@noble/hashes": "^2.4.0",
+    "esbuild": "^0.28.2",
+    "wrangler": "^4.168.0"
+  }
+}

@@ -1,0 +1,7 @@
+deploy-tmp/
+node_modules/
+bundle/
+preview/
+.env*
+.wrangler/
+*.mp4
